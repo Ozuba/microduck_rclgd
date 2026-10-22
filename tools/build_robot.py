@@ -8,7 +8,7 @@ Source of truth: pollen-robotics/microduck_rl (src/mjlab_microduck/robot/microdu
 
 Outputs (relative to the package root):
   Assets/robot/<link>.glb          decimated visual meshes, Godot axes, link frame
-  Scenes/robot/microduck.tscn      RigidBody3D per link, HingeJoint3D per joint, sensors
+  Scenes/robot/microduck.tscn      RigidBody3D per link, Generic6DOFJoint3D per joint, sensors
   Scenes/robot/microduck_model.gd  joint table, HOME pose and spawn height
   urdf/microduck.urdf              URDF for RViz (published on /robot_description)
   urdf/meshes/*.stl                original meshes referenced by the URDF
@@ -71,9 +71,16 @@ COLLISION_SKIP = ("seeed_bearing", "speaker", "lens", "m12_lens_holder", "pcb", 
                   "noenoeil", "banana_pcb_locker")
 SOLE_MESHES = ("sole_left", "sole_right")
 MAX_HULL_POINTS = 48
+# Sole friction. The MJCF says 1.0, but MuJoCo's soft contacts slip more than Jolt's rigid
+# contact patches: 0.5 matches the upstream MuJoCo model best with the official velstand policy
+# (turn rate 0.99 vs 1.03 rad/s for a 0.8 command, tools/policy_eval.py vs mujoco_reference.py),
+# and velstand still gets up from falls on it (tools/getup_eval.py).
+SOLE_FRICTION = 0.5
 DECIMATE_CELL = 0.0005  # m, vertex clustering grid for visual meshes
 
-# Floor on the simulated principal moments (kg·m²), ~1/100 of the armature
+# Floor on the simulated principal moments (kg·m²). Links of a few grams between heavy ones
+# leave Jolt's iterative solver with spurious spin; this keeps them solvable while adding
+# little to the whole-body inertia (trunk ~1.4e-4).
 SIM_MIN_INERTIA = 2e-5
 
 # XL330 as identified in joints_properties.xml (class "chosen_actuator")
@@ -344,12 +351,10 @@ def split_jaw(links, source):
 
 def principal_frame(link, simulated=False):
     """Principal moments and the body frame (COM, principal axes) in the link frame.
-    simulated=True adds the joint's rotor armature about the joint axis (the link's z) and a
-    floor on the moments: Jolt has no joint-space armature, and links of a few grams between
-    heavy ones make its constraint solver drift (see SIM_MIN_INERTIA)."""
+    simulated=True floors the moments at SIM_MIN_INERTIA. The rotor armature is NOT added
+    here: it is joint-space in MuJoCo, and attached to a body it would also resist whole-body
+    rotation (tens of times the trunk's own inertia)."""
     inertia = link.inertia.copy()
-    if simulated and link.joint:
-        inertia[2, 2] += ACTUATOR["armature"]
     vals, vecs = np.linalg.eigh(inertia)
     if simulated:
         vals = np.maximum(vals, SIM_MIN_INERTIA)
@@ -436,7 +441,7 @@ def write_scene(links, shapes, home_height):
     tof_script = ext("Script", "res://addons/microduck_sensors/microduck_tof_8x8.gd")
     foot_script = ext("Script", "res://addons/microduck_sensors/microduck_foot_contact.gd")
     body_mat = sub("PhysicsMaterial", "friction = 0.6")
-    sole_mat = sub("PhysicsMaterial", "friction = 1.0")
+    sole_mat = sub("PhysicsMaterial", f"friction = {SOLE_FRICTION}")
 
     lines_nodes.append(f'[node name="Microduck" type="Node3D"]\nscript = ExtResource("{robot_script}")\n')
     lines_nodes.append(f'[node name="SensorHub" type="Node" parent="."]\nscript = ExtResource("{hub_script}")\n')
@@ -470,13 +475,14 @@ def write_scene(links, shapes, home_height):
             lines_nodes.append(f'[node name="Collision{i}" type="CollisionShape3D" parent="Links/{l.name}"]\n'
                                f'shape = SubResource("{shape}")\n')
 
-    # Hinges: at the child link frame, hinge Z along the link's ROS z (Godot local +Y)
+    # Joints: at the child link frame, free about local Z = the link's ROS z (Godot local +Y).
+    # Generic6DOFJoint3D rather than HingeJoint3D for its implicit angular spring (the servo).
     hinge_q = tf(rot("x", -math.pi / 2))
     for l in links:
         if not l.joint:
             continue
         lines_nodes.append(
-            f'[node name="{l.joint[0]}" type="HingeJoint3D" parent="Joints"]\n'
+            f'[node name="{l.joint[0]}" type="Generic6DOFJoint3D" parent="Joints"]\n'
             f'transform = {tscn_tf(to_godot(l.world) @ hinge_q)}\n'
             f'node_a = NodePath("../../Links/{l.parent.name}")\n'
             f'node_b = NodePath("../../Links/{l.name}")\n')

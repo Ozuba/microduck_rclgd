@@ -2,14 +2,16 @@ class_name Microduck
 extends Node3D
 ## Microduck biped, physically simulated and exposed to ROS 2 at the joint level.
 ##
-## Every link is a RigidBody3D (mass and inertia from the official MJCF) joined by Jolt
-## HingeJoint3Ds (hard stops at the joint limits). The servos are the XL330 model identified
-## upstream (MJCF class "chosen_actuator"), applied exactly like MuJoCo's position actuator:
-##   torque = clamp(kp·(goal - q), ±stall) - damping·q̇ - frictionloss·sign(q̇)
-## as equal and opposite torques on the two links about the hinge axis. The rotor armature
-## (0.0018 kg·m²) is part of each child link's inertia (tools/build_robot.py), which is what
-## keeps this explicit control law stable at 300 Hz despite links of a few grams.
-## So the servos sag under load, saturate at the stall torque and backdrive when off.
+## Every link is a RigidBody3D (mass and inertia from the official MJCF) joined by a Jolt
+## Generic6DOFJoint3D, free about one axis, with hard stops at the joint limits. The servos are
+## the XL330 model identified upstream (MJCF class "chosen_actuator") and act like MuJoCo's
+## position actuator plus joint damping:
+##   torque = clamp(kp·(goal - q), ±stall) - damping·q̇
+## Jolt applies it as the joint's angular spring (stiffness kp, damping), solved implicitly, so it
+## stays stable on links of a few grams. The stall torque is enforced by keeping the spring's
+## equilibrium within stall/kp of the joint. The servos sag under load, saturate and backdrive
+## when off. Not modelled: the rotor armature (joint-space inertia, no Jolt equivalent) and the
+## 0.005 N·m gearbox friction.
 ##
 ## ROS 2 (node "microduck"):
 ##   sub  /joint_commands      sensor_msgs/JointState   goal positions by name (or all 15 in bus order)
@@ -19,13 +21,17 @@ extends Node3D
 ##   tf   odom -> base_link -> every link (Godot broadcasts it; no robot_state_publisher)
 ##   srv  ~/reset              std_srvs/Trigger         respawn standing in the HOME pose
 ##   srv  ~/torque_enable      std_srvs/SetBool         false = limp (backdrivable), true = hold
-##   params: kp, damping, max_torque, frictionloss, torque_enabled, fixed_base
+##   srv  ~/push               std_srvs/Trigger         shove the trunk: front, back, left, right in turn
+##   params: kp, damping, max_torque, torque_enabled, fixed_base, push_impulse
 
 const Model = preload("res://Scenes/robot/microduck_model.gd")
-## Godot's hinge angle is measured opposite to the URDF joint angle
-const HINGE_SIGN := -1.0
+## Jolt measures the joint angle opposite to the URDF joint angle
+const JOLT_SIGN := -1.0
 ## Servo settings exposed as ROS parameters
-const SERVO_PARAMS: Array[String] = ["kp", "damping", "max_torque", "frictionloss", "torque_enabled", "fixed_base"]
+const SERVO_PARAMS: Array[String] = ["kp", "damping", "max_torque", "torque_enabled", "fixed_base", "push_impulse"]
+## ~/push directions, in turn, in the trunk's heading frame (Godot axes: forward is -Z)
+const PUSH_DIRECTIONS: Array[Vector3] = [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT]
+const PUSH_NAMES: Array[String] = ["front", "back", "left", "right"]
 
 @export_group("ROS 2")
 @export var node_name: String = "microduck"
@@ -43,8 +49,6 @@ const SERVO_PARAMS: Array[String] = ["kp", "damping", "max_torque", "frictionlos
 @export var damping: float = Model.ACTUATOR.damping
 ## Stall torque (N·m)
 @export var max_torque: float = Model.ACTUATOR.max_torque
-## Coulomb friction of the gearbox (N·m)
-@export var frictionloss: float = Model.ACTUATOR.frictionloss
 @export var torque_enabled: bool = true
 
 @export_group("Simulation")
@@ -62,6 +66,9 @@ const SERVO_PARAMS: Array[String] = ["kp", "damping", "max_torque", "frictionlos
 			else:
 				_apply_fixed_base()
 
+## Impulse of a ~/push on the trunk (N·s). 0.3 knocks the standing robot over.
+@export var push_impulse: float = 0.3
+
 ## Measured state, in Model.JOINTS order
 var positions := PackedFloat64Array()
 var velocities := PackedFloat64Array()
@@ -69,29 +76,34 @@ var efforts := PackedFloat64Array()
 ## Goal positions, in Model.JOINTS order
 var goals := PackedFloat64Array()
 
-var _hinges: Array[HingeJoint3D] = []
+var _joints: Array[Generic6DOFJoint3D] = []
 var _parents: Array[RigidBody3D] = []
 var _children: Array[RigidBody3D] = []
 var _bodies: Dictionary[String, RigidBody3D] = {}  # link name -> body
 var _frame_offsets: Dictionary[String, Transform3D] = {}  # link frame in its body
-var _hinge_in_parent: Array[Transform3D] = []  # hinge frame in the parent link frame, at rest
-var _child_in_hinge: Array[Transform3D] = []   # child link frame in the hinge frame, at rest
-var _axes := PackedVector3Array()  # hinge axes (global), from the last measurement
+var _hinge_in_parent: Array[Transform3D] = []  # joint frame in the parent link frame, at rest
+var _child_in_hinge: Array[Transform3D] = []   # child link frame in the joint frame, at rest
 var _lower := PackedFloat64Array()
 var _upper := PackedFloat64Array()
 var _index: Dictionary[String, int] = {}
 var _bus_order := PackedInt32Array()  # Model.JOINTS index of each Model.JOINT_ORDER entry
 var _spawn: Transform3D  # Root pose at start; the odom frame
 var _pending_reset: bool = false
+var _pending_push: int = -1  # index into PUSH_DIRECTIONS, applied on the next physics tick
+var _push_count: int = 0
 
 var _node: RosNode
-var _tf: RosTfBroadcaster
+var _tf: RosTfBroadcaster  # static transforms only
+var _tf_pub: RosPublisher
+var _tf_msg: RosMsg
+var _tf_entries: Array[RosMsg] = []  # odom -> base_link, then one per joint (Model.JOINTS order)
 var _state_pub: RosPublisher
 var _odom_pub: RosPublisher
 var _description_pub: RosPublisher
 var _command_sub: RosSubscriber
 var _reset_srv: RosService
 var _torque_srv: RosService
+var _push_srv: RosService
 var _state_msg: RosMsg
 var _odom_msg: RosMsg
 var _state_divider: int = 1
@@ -123,11 +135,10 @@ func _capture_rest() -> void:
 	velocities.resize(n)
 	efforts.resize(n)
 	goals.resize(n)
-	_axes.resize(n)
 	for i in n:
 		var j: Dictionary = Model.JOINTS[i]
-		var hinge := get_node("Joints/" + j.name) as HingeJoint3D
-		_hinges.append(hinge)
+		var hinge := get_node("Joints/" + j.name) as Generic6DOFJoint3D
+		_joints.append(hinge)
 		_parents.append(_bodies[j.parent])
 		_children.append(_bodies[j.child])
 		var parent_frame := link_transform(j.parent)
@@ -138,12 +149,13 @@ func _capture_rest() -> void:
 		_upper.append(j.upper)
 		_index[j.name] = i
 		goals[i] = j.home
-		# Hard stops. Jolt measures the angle from the pose at creation (the zero pose) and with the
-		# opposite sign of the URDF convention (child about +Z of the hinge), hence the HINGE_SIGN.
-		hinge.set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
-		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, minf(HINGE_SIGN * j.lower, HINGE_SIGN * j.upper))
-		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, maxf(HINGE_SIGN * j.lower, HINGE_SIGN * j.upper))
-		hinge.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, false)
+		# Linear axes and angular X/Y stay locked (the Generic6DOFJoint3D defaults). About Z: hard
+		# stops at the limits, and the servo spring. Jolt measures the angle from the pose at
+		# creation (the zero pose) with the opposite sign of the URDF convention, hence JOLT_SIGN.
+		hinge.set_flag_z(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, true)
+		hinge.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_LOWER_LIMIT, minf(JOLT_SIGN * j.lower, JOLT_SIGN * j.upper))
+		hinge.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_UPPER_LIMIT, maxf(JOLT_SIGN * j.lower, JOLT_SIGN * j.upper))
+		hinge.set_flag_z(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, true)
 	for joint_name in Model.JOINT_ORDER:
 		_bus_order.append(_index[joint_name])
 
@@ -184,14 +196,13 @@ func _apply_fixed_base() -> void:
 
 
 func _measure() -> void:
-	for i in _hinges.size():
+	for i in _joints.size():
 		var hinge_frame := link_transform(Model.JOINTS[i].parent) * _hinge_in_parent[i]
 		var child_frame := link_transform(Model.JOINTS[i].child)
 		# Relative rotation about the hinge Z axis since rest
 		var d := hinge_frame.basis.inverse() * (child_frame * _child_in_hinge[i].affine_inverse()).basis
 		positions[i] = atan2(d.x.y, d.x.x)
-		_axes[i] = hinge_frame.basis.z.normalized()
-		velocities[i] = (_children[i].angular_velocity - _parents[i].angular_velocity).dot(_axes[i])
+		velocities[i] = (_children[i].angular_velocity - _parents[i].angular_velocity).dot(hinge_frame.basis.z.normalized())
 
 
 # --- Servos ------------------------------------------------------------------------------------
@@ -200,18 +211,20 @@ func _physics_process(_delta: float) -> void:
 	if _pending_reset:
 		_pending_reset = false
 		reset_pose()
+	if _pending_push >= 0:
+		push(PUSH_DIRECTIONS[_pending_push])
+		_pending_push = -1
 	_measure()
-	for i in _hinges.size():
-		var v := velocities[i]
-		var actuator := 0.0
-		if torque_enabled:
-			actuator = clampf(kp * (clampf(goals[i], _lower[i], _upper[i]) - positions[i]), -max_torque, max_torque)
-		# Coulomb friction, smoothed over 0.01 rad/s so it doesn't chatter around zero speed
-		var torque := actuator - damping * v - frictionloss * tanh(v / 0.01)
-		efforts[i] = actuator
-		var axis := _axes[i] * torque
-		_children[i].apply_torque(axis)
-		_parents[i].apply_torque(-axis)
+	var stiffness := kp if torque_enabled else 0.0
+	for i in _joints.size():
+		var joint := _joints[i]
+		var goal := clampf(goals[i], _lower[i], _upper[i])
+		var reach := max_torque / maxf(kp, 1e-6)  # error at which the servo saturates
+		var equilibrium := clampf(goal, positions[i] - reach, positions[i] + reach)
+		efforts[i] = clampf(kp * (goal - positions[i]), -max_torque, max_torque) if torque_enabled else 0.0
+		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS, stiffness)
+		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING, damping)
+		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, JOLT_SIGN * equilibrium)
 
 	_tick += 1
 	if _tick % _state_divider == 0:
@@ -225,6 +238,18 @@ func _setup_ros() -> void:
 	_node.init(node_name)
 	_tf = _node.create_tf_broadcaster()
 	_tf.send_transform(Transform3D.IDENTITY, Model.ROOT_LINK, base_frame, true)
+	# The moving tree goes out as ONE TFMessage per tick, like robot_state_publisher. Seventeen
+	# separate sends in the same instant overflow the broadcaster's history and most are lost.
+	var tf_qos := RosQoS.new()
+	tf_qos.set_reliability(RosQoS.RELIABLE)
+	tf_qos.set_durability(RosQoS.VOLATILE)
+	tf_qos.set_history(RosQoS.KEEP_LAST)
+	tf_qos.set_depth(100)
+	_tf_pub = _node.create_publisher("/tf", "tf2_msgs/msg/TFMessage", tf_qos)
+	_tf_msg = RosMsg.from_type("tf2_msgs/msg/TFMessage")
+	_tf_entries.append(_make_tf_entry(odom_frame, base_frame))
+	for j in Model.JOINTS:
+		_tf_entries.append(_make_tf_entry(j.parent, j.child))
 
 	_command_sub = _node.create_subscription(command_topic, "sensor_msgs/msg/JointState", _on_command)
 	_state_pub = _node.create_publisher(state_topic, "sensor_msgs/msg/JointState")
@@ -250,6 +275,7 @@ func _setup_ros() -> void:
 	# Keep references: subscriptions and services stop when their object is freed
 	_reset_srv = _node.create_service("~/reset", "std_srvs/srv/Trigger", _on_reset)
 	_torque_srv = _node.create_service("~/torque_enable", "std_srvs/srv/SetBool", _on_torque_enable)
+	_push_srv = _node.create_service("~/push", "std_srvs/srv/Trigger", _on_push)
 	_setup_parameters()
 
 
@@ -287,6 +313,23 @@ func _on_reset(_req: RosMsg, res: RosMsg) -> void:
 	res.message = "Respawned in the HOME pose"
 
 
+## Shoves the trunk with push_impulse along `direction`, given in its heading frame
+func push(direction: Vector3) -> void:
+	var trunk := _bodies[Model.ROOT_LINK]
+	var forward := -trunk.global_basis.z
+	forward.y = 0.0
+	var heading := Basis.looking_at(forward.normalized() if forward.length() > 1e-3 else Vector3.FORWARD)
+	trunk.apply_central_impulse(heading * direction * push_impulse)
+
+
+func _on_push(_req: RosMsg, res: RosMsg) -> void:
+	var index := _push_count % PUSH_DIRECTIONS.size()
+	_push_count += 1
+	_pending_push = index
+	res.success = true
+	res.message = "%s, %.2f N·s" % [PUSH_NAMES[index], push_impulse]
+
+
 func _on_torque_enable(req: RosMsg, res: RosMsg) -> void:
 	set_deferred("torque_enabled", req.data)
 	res.success = true
@@ -308,11 +351,14 @@ func _publish_state() -> void:
 	_state_msg.effort = eff
 	_state_pub.publish(_state_msg)
 
-	# odom -> base_link (the trunk), then each link in its parent link
+	# odom -> base_link (the trunk), then each link in its parent link, in one message
 	var base := _spawn.affine_inverse() * link_transform(Model.ROOT_LINK)
-	_tf.send_transform(base, base_frame, odom_frame)
-	for j in Model.JOINTS:
-		_tf.send_transform(link_transform(j.parent).affine_inverse() * link_transform(j.child), j.child, j.parent)
+	_fill_tf_entry(_tf_entries[0], base, stamp)
+	for i in Model.JOINTS.size():
+		var j: Dictionary = Model.JOINTS[i]
+		_fill_tf_entry(_tf_entries[i + 1], link_transform(j.parent).affine_inverse() * link_transform(j.child), stamp)
+	_tf_msg.transforms = _tf_entries  # message arrays are copies: assign the whole array
+	_tf_pub.publish(_tf_msg)
 
 	var trunk := _bodies[Model.ROOT_LINK]
 	_odom_msg.header.stamp = stamp
@@ -332,3 +378,24 @@ func _publish_state() -> void:
 	MicroduckSensor.set_xyz(_odom_msg.twist.twist.angular,
 			rclgd.godot_to_ros_vector(frame.basis.inverse() * trunk.angular_velocity))
 	_odom_pub.publish(_odom_msg)
+
+
+func _make_tf_entry(parent: String, child: String) -> RosMsg:
+	var entry := RosMsg.from_type("geometry_msgs/msg/TransformStamped")
+	entry.header.frame_id = parent
+	entry.child_frame_id = child
+	return entry
+
+
+## Writes a Godot-axes transform into a TransformStamped, in ROS axes
+func _fill_tf_entry(entry: RosMsg, xf: Transform3D, stamp: RosMsg) -> void:
+	entry.header.stamp = stamp
+	var p := rclgd.godot_to_ros_vector(xf.origin)
+	entry.transform.translation.x = p.x
+	entry.transform.translation.y = p.y
+	entry.transform.translation.z = p.z
+	var q := rclgd.godot_to_ros_quat(xf.basis.get_rotation_quaternion())
+	entry.transform.rotation.x = q.x
+	entry.transform.rotation.y = q.y
+	entry.transform.rotation.z = q.z
+	entry.transform.rotation.w = q.w

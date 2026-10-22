@@ -15,8 +15,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await process_frame
-	_robot.fixed_base = true
-	_robot.reset_pose()
+	_robot.fixed_base = true  # resets to HOME on the next physics tick
+	await physics_frame
+	await physics_frame
 	for i in _robot.goals.size():
 		var j: Dictionary = MicroduckModel.JOINTS[i]
 		_robot.goals[i] = j.home + (0.2 if j.upper > j.home + 0.25 else -0.2)

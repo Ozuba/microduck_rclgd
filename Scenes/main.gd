@@ -2,6 +2,7 @@ extends Node3D
 ## Simulator world: the Microduck, a few things for its camera and ToF to see, a viewer camera
 ## and a HUD. Keys: C cycles the camera, R resets the robot, T toggles servo torque, F toggles
 ## the fixed base (trunk held in place).
+## Left-drag pulls the robot (or the ball), Shift + click shoves it (MouseGrab).
 ## Right mouse drag orbits, the wheel zooms.
 
 enum CameraMode { ORBIT, FOLLOW, HEAD }
@@ -13,6 +14,7 @@ const MODE_NAMES: Array[String] = ["Orbit", "Follow", "Head camera"]
 @onready var _camera: Camera3D = $Camera
 @onready var _hud: Label = $Hud/Label
 @onready var _foot: MicroduckFootContact = $Microduck/FootContact
+@onready var _grab: MouseGrab = $MouseGrab
 
 var _yaw: float = deg_to_rad(35.0)
 var _pitch: float = deg_to_rad(-20.0)
@@ -43,7 +45,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	var trunk := _robot.link_transform(MicroduckModel.ROOT_LINK)
-	_focus = _focus.lerp(trunk.origin, 1.0 - exp(-delta * 6.0)) if _focus != Vector3.ZERO else trunk.origin
+	# Hold the view still while dragging, or the cursor's target would move with the robot
+	if not _grab.is_dragging():
+		_focus = _focus.lerp(trunk.origin, 1.0 - exp(-delta * 6.0)) if _focus != Vector3.ZERO else trunk.origin
 	match camera_mode:
 		CameraMode.ORBIT:
 			_camera.fov = 45.0
@@ -72,5 +76,6 @@ func _update_hud() -> void:
 		"Microduck  |  %d fps  |  physics %d Hz" % [Engine.get_frames_per_second(), Engine.physics_ticks_per_second],
 		"Camera: %s (C)   Reset: R   Torque: %s (T)   Fixed base: %s (F)" % [MODE_NAMES[camera_mode],
 				"ON" if _robot.torque_enabled else "OFF", "ON" if _robot.fixed_base else "OFF"],
+		"Left-drag: pull   Shift+click: shove   Right-drag: orbit   Wheel: zoom",
 		"Trunk height %.3f m   Feet L %d R %d   Max |effort| %.2f N·m" % [trunk.origin.y, contacts[0], contacts[1], max_effort],
 	])

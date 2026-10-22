@@ -1,7 +1,8 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://Scenes/main.gd" id="1"]
 [ext_resource type="PackedScene" path="res://Scenes/robot/microduck.tscn" id="2"]
+[ext_resource type="Script" path="res://Scenes/mouse_grab.gd" id="3"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.42, 0.6, 0.85, 1)
@@ -119,6 +120,10 @@ shape = SubResource("ball_shape")
 [node name="Camera" type="Camera3D" parent="."]
 fov = 45.0
 near = 0.01
+
+[node name="MouseGrab" type="Node3D" parent="." node_paths=PackedStringArray("camera")]
+script = ExtResource("3")
+camera = NodePath("../Camera")
 
 [node name="Hud" type="CanvasLayer" parent="."]
 

@@ -5,8 +5,10 @@ Panels:
     Property Tree Widget:
       Expanded:
         - /Global Options1
-      Splitter Ratio: 0.55
-    Tree Height: 420
+        - /ToF 8x81
+        - /ToF 8x81/Status1
+      Splitter Ratio: 0.550000011920929
+    Tree Height: 150
   - Class: rviz_common/Views
     Expanded:
       - /Current View1
@@ -15,13 +17,13 @@ Panels:
 Visualization Manager:
   Class: ""
   Displays:
-    - Alpha: 0.4
-      Cell Size: 0.1
+    - Alpha: 0.4000000059604645
+      Cell Size: 0.10000000149011612
       Class: rviz_default_plugins/Grid
       Color: 160; 160; 164
       Enabled: true
       Line Style:
-        Line Width: 0.03
+        Line Width: 0.029999999329447746
         Value: Lines
       Name: Grid
       Normal Cell Count: 0
@@ -45,28 +47,219 @@ Visualization Manager:
         Reliability Policy: Reliable
         Value: /robot_description
       Enabled: true
+      Links:
+        All Links Enabled: true
+        Expand Joint Details: false
+        Expand Link Details: false
+        Expand Tree: false
+        Link Tree Style: Links in Alphabetic Order
+        ankle_left:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        ankle_right:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        base_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        head:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        head_camera_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        head_imu_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        hip_left:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        hip_right:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        imu_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        jaw:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        leg_left:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        leg_right:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        neck:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        neck_pitch:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        tof_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        trunk_base:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        upper_leg_left:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        upper_leg_right:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        yaw2roll_left:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        yaw2roll_right:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        yaw_roll_motion:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+      Mass Properties:
+        Inertia: false
+        Mass: false
       Name: Microduck
       TF Prefix: ""
       Update Interval: 0
       Value: true
       Visual Enabled: true
     - Class: rviz_default_plugins/TF
-      Enabled: false
+      Enabled: true
+      Filter (blacklist): ""
+      Filter (whitelist): ""
       Frame Timeout: 15
       Frames:
         All Enabled: true
-      Marker Scale: 0.15
+        ankle_left:
+          Value: true
+        ankle_right:
+          Value: true
+        base_link:
+          Value: true
+        head:
+          Value: true
+        head_camera_link:
+          Value: true
+        head_camera_link_optical:
+          Value: true
+        head_imu_link:
+          Value: true
+        hip_left:
+          Value: true
+        hip_right:
+          Value: true
+        imu_link:
+          Value: true
+        jaw:
+          Value: true
+        leg_left:
+          Value: true
+        leg_right:
+          Value: true
+        neck:
+          Value: true
+        neck_pitch:
+          Value: true
+        odom:
+          Value: true
+        tof_link:
+          Value: true
+        tof_link_optical:
+          Value: true
+        trunk_base:
+          Value: true
+        upper_leg_left:
+          Value: true
+        upper_leg_right:
+          Value: true
+        yaw2roll_left:
+          Value: true
+        yaw2roll_right:
+          Value: true
+        yaw_roll_motion:
+          Value: true
+      Marker Scale: 0.15000000596046448
       Name: TF
       Show Arrows: false
       Show Axes: true
       Show Names: true
+      Tree:
+        odom:
+          base_link:
+            trunk_base:
+              imu_link:
+                {}
+              neck:
+                neck_pitch:
+                  yaw_roll_motion:
+                    head:
+                      head_camera_link:
+                        head_camera_link_optical:
+                          {}
+                      head_imu_link:
+                        {}
+                      jaw:
+                        {}
+                      tof_link:
+                        tof_link_optical:
+                          {}
+              yaw2roll_left:
+                hip_left:
+                  upper_leg_left:
+                    leg_left:
+                      ankle_left:
+                        {}
+              yaw2roll_right:
+                hip_right:
+                  upper_leg_right:
+                    leg_right:
+                      ankle_right:
+                        {}
       Update Interval: 0
-      Value: false
+      Value: true
     - Alpha: 1
       Autocompute Intensity Bounds: true
       Autocompute Value Bounds:
-        Max Value: 2
-        Min Value: 0
+        Max Value: 0.8216660618782043
+        Min Value: -0.45828381180763245
         Value: true
       Axis: X
       Channel Name: z
@@ -84,19 +277,18 @@ Visualization Manager:
       Position Transformer: XYZ
       Selectable: true
       Size (Pixels): 3
-      Size (m): 0.03
+      Size (m): 0.029999999329447746
       Style: Boxes
       Topic:
         Depth: 5
         Durability Policy: Volatile
-        Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Best Effort
         Value: /tof/points
       Use Fixed Frame: true
       Use rainbow: true
       Value: true
-    - Angle Tolerance: 0.1
+    - Angle Tolerance: 0.10000000149011612
       Class: rviz_default_plugins/Odometry
       Covariance:
         Orientation:
@@ -108,7 +300,7 @@ Visualization Manager:
           Scale: 1
           Value: false
         Position:
-          Alpha: 0.3
+          Alpha: 0.30000001192092896
           Color: 204; 51; 204
           Scale: 1
           Value: false
@@ -116,20 +308,21 @@ Visualization Manager:
       Enabled: false
       Keep: 100
       Name: Ground truth
-      Position Tolerance: 0.01
+      Position Tolerance: 0.009999999776482582
       Shape:
         Alpha: 1
-        Axes Length: 0.05
-        Axes Radius: 0.005
+        Axes Length: 0.05000000074505806
+        Axes Radius: 0.004999999888241291
         Color: 52; 152; 219
-        Head Length: 0.02
-        Head Radius: 0.015
-        Shaft Length: 0.05
-        Shaft Radius: 0.005
+        Head Length: 0.019999999552965164
+        Head Radius: 0.014999999664723873
+        Shaft Length: 0.05000000074505806
+        Shaft Radius: 0.004999999888241291
         Value: Arrow
       Topic:
         Depth: 5
         Durability Policy: Volatile
+        Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /ground_truth/odom
@@ -152,7 +345,7 @@ Visualization Manager:
   Global Options:
     Background Color: 48; 48; 48
     Fixed Frame: odom
-    Frame Rate: 30
+    Frame Rate: 60
   Name: root
   Tools:
     - Class: rviz_default_plugins/Interact
@@ -167,25 +360,25 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 0.8
+      Distance: 0.35825851559638977
       Enable Stereo Rendering:
-        Stereo Eye Separation: 0.06
+        Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
         Swap Stereo Eyes: false
         Value: false
       Focal Point:
         X: 0
         Y: 0
-        Z: 0.12
-      Focal Shape Fixed Size: true
-      Focal Shape Size: 0.05
+        Z: 0
+      Focal Shape Fixed Size: false
+      Focal Shape Size: 0.05000000074505806
       Invert Z Axis: false
       Name: Current View
-      Near Clip Distance: 0.01
-      Pitch: 0.4
+      Near Clip Distance: 0.009999999776482582
+      Pitch: 0.00039840489625930786
       Target Frame: base_link
       Value: Orbit (rviz)
-      Yaw: 2.4
+      Yaw: 3.210404634475708
     Saved: ~
 Window Geometry:
   Displays:
@@ -195,6 +388,9 @@ Window Geometry:
   Height: 900
   Hide Left Dock: false
   Hide Right Dock: true
+  QMainWindow State: 000000ff00000000fd0000000400000000000001560000032efc020000000afb0000001200530065006c0065006300740069006f006e00000001e10000009b0000000000000000fb0000001e0054006f006f006c002000500072006f007000650072007400690065007302000001ed000001df00000185000000a3fb000000120056006900650077007300200054006f006f02000001df000002110000018500000122fb000000200054006f006f006c002000500072006f0070006500720074006900650073003203000002880000011d000002210000017afb0000002000730065006c0065006300740069006f006e00200062007500660066006500720200000138000000aa0000023a00000294fb00000014005700690064006500530074006500720065006f02000000e6000000d2000003ee0000030bfb0000000c004b0069006e0065006300740200000186000001060000030c00000261fb000000160048006500610064002000630061006d006500720061010000003b000001820000001600fffffffb000000100044006900730070006c00610079007301000001c3000000d1000000c700fffffffb0000000a00560069006500770073010000029a000000cf000000a000ffffff000000010000010f000002b4fc0200000002fb0000001e0054006f006f006c002000500072006f00700065007200740069006500730100000041000000780000000000000000fb0000001200530065006c0065006300740069006f006e010000025a000000b200000000000000000000000200000490000000a9fc0100000001fb0000000a00560069006500770073030000004e00000080000002e10000019700000003000004b00000003efc0100000002fb0000000800540069006d00650100000000000004b00000000000000000fb0000000800540069006d00650100000000000004500000000000000000000004800000032e00000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  Views:
+    collapsed: false
   Width: 1500
-  X: 60
-  Y: 60
+  X: 23
+  Y: 54

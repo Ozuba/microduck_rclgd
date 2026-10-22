@@ -35,7 +35,7 @@ Changes from upstream:
 - the beak was split into a `jaw` link
   - hinge and range from [adityakamath/microduck_description](https://github.com/adityakamath/microduck_description), Apache 2.0
   - estimated 15 g box inertia, taken from the head
-- the simulated inertias include the joint armature
+- the simulated principal inertias are floored at 2e-5 kg·m², and the sole friction is calibrated to 0.5
 
 ## Everything else: MIT
 

@@ -16,7 +16,7 @@ func _initialize() -> void:
 	_steps = [
 		[0.02, "spawn", null],
 		[1.0, "free standing 1 s", null],
-		[1.01, "", func() -> void: _robot.fixed_base = true; _robot.reset_pose()],
+		[1.01, "", func() -> void: _robot.fixed_base = true],
 		[2.0, "fixed base, HOME", func() -> void: _goal("head_yaw", 0.8); _goal("jaw", 0.4); _goal("neck_pitch", 0.0)],
 		[2.3, "head/beak moving 0.3 s", null],
 		[3.5, "head/beak settled", func() -> void: _robot.torque_enabled = false],
