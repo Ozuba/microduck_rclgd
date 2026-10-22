@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="24" fill="#2b3a4a"/>
+  <!-- legs and feet -->
+  <path d="M53 96 L48 109 M71 96 L76 109" stroke="#7d8a9c" stroke-width="6" stroke-linecap="round" fill="none"/>
+  <rect x="37" y="107" width="21" height="8" rx="4" fill="#f08a3c"/>
+  <rect x="65" y="107" width="21" height="8" rx="4" fill="#f08a3c"/>
+  <!-- body -->
+  <rect x="38" y="72" width="44" height="28" rx="11" fill="#e3e7ec"/>
+  <rect x="44" y="80" width="12" height="16" rx="4" fill="#c4cbd4"/>
+  <!-- neck -->
+  <path d="M60 56 L74 56 L68 78 L54 78 Z" fill="#7d8a9c"/>
+  <!-- head: white dome, orange beak band, camera lens -->
+  <path d="M26 50 C26 32 42 22 62 22 L88 22 C104 22 112 32 112 44 L112 50 Z" fill="#f5f7fa"/>
+  <path d="M26 49 L112 49 L119 52 Q122 55 118 57 L110 61 L33 61 Q26 61 26 54 Z" fill="#f08a3c"/>
+  <circle cx="99" cy="40" r="5" fill="#1d2633"/>
+  <circle cx="100.5" cy="38.5" r="1.6" fill="#8fb4ff"/>
+</svg>
