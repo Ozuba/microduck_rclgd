@@ -133,8 +133,11 @@ def to_godot(T):
 
 
 def rpy(R):
+    cp = math.hypot(R[2, 1], R[2, 2])
+    if cp < 1e-9:  # pitch ±90°: roll and yaw are coupled, fold it all into roll
+        return math.atan2(-R[1, 2], R[1, 1]), math.atan2(-R[2, 0], cp), 0.0
     return (math.atan2(R[2, 1], R[2, 2]),
-            math.atan2(-R[2, 0], math.hypot(R[2, 1], R[2, 2])),
+            math.atan2(-R[2, 0], cp),
             math.atan2(R[1, 0], R[0, 0]))
 
 
